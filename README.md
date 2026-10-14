@@ -7,16 +7,21 @@ once.
 
 What Claude can do with it:
 
-| Tool | Does |
+| Area | Tools |
 | --- | --- |
-| `list_classes`, `list_topics`, `list_classwork` | See your classes, their topics and recent assignments |
-| `find_school_drive_files` | Find a file in your work Drive by name |
-| `list_school_drive_folder` | See everything in a Drive folder, by folder name |
-| `upload_to_school_drive` | Put a file made in the chat (.docx, .pptx, .pdf…) into your work Drive |
-| `create_school_google_doc` | Write a worksheet or instructions straight into a Google Doc |
-| `post_announcement` | Post to a class Stream, with attachments |
-| `create_assignment` | Set an assignment: files (view or a copy each), due date, points, topic |
-| `create_material` | Share resources in Classwork with nothing to hand in |
+| Classes | `list_classes`, `create_class`, `update_class` (rename, archive, restore) |
+| People | `list_people`, `invite_people`, `remove_person` |
+| Topics | `list_topics`, `create_topic`, `rename_topic`, `delete_topic` |
+| Posts | `list_classwork`, `create_assignment`, `create_question`, `create_material`, `post_announcement`, `update_post`, `delete_post` |
+| Marking | `list_submissions`, `grade_submissions`, `return_submissions` |
+| School Drive | `find_school_drive_files`, `list_school_drive_folder`, `upload_to_school_drive`, `create_school_google_doc` |
+
+Posts can go to the whole class or chosen students, and be scheduled.
+
+Google's API does not allow comments, reordering topics or posts, rubrics,
+reusing a post, or changing attachments after posting. It also only lets the
+connector change, delete or grade posts the connector made; it can still read
+everything, including students' work on posts you made by hand.
 
 Posts are saved as **drafts** unless you tell Claude to publish now, so you can
 check them in Classroom first. You can schedule them too.

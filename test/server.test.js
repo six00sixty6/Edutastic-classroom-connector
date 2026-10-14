@@ -18,6 +18,7 @@ Object.assign(process.env, {
 const { default: app } = await import('../src/index.js');
 const { seal, fingerprint } = await import('../src/seal.js');
 const { classroomDue, localToUtc } = await import('../src/time.js');
+const { patchOf } = await import('../src/tools/shared.js');
 
 let server;
 before(() => new Promise((resolve) => (server = app.listen(PORT, resolve))));
@@ -112,19 +113,41 @@ test('code exchange checks PKCE, then the token lists the tools', async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'create_assignment',
+    'create_class',
     'create_material',
+    'create_question',
     'create_school_google_doc',
+    'create_topic',
+    'delete_post',
+    'delete_topic',
     'find_school_drive_files',
+    'grade_submissions',
+    'invite_people',
     'list_classes',
     'list_classwork',
+    'list_people',
     'list_school_drive_folder',
+    'list_submissions',
     'list_topics',
     'post_announcement',
+    'remove_person',
+    'rename_topic',
+    'return_submissions',
+    'update_class',
+    'update_post',
     'upload_to_school_drive',
   ]);
+  const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name).sort();
+  assert.deepEqual(destructive, ['delete_post', 'delete_topic', 'remove_person']);
 
   // The fake Google token gets as far as Google, so the sign-in reached the tool.
-  for (const [name, args] of [['list_classes', undefined], ['list_topics', { courseId: '1' }]]) {
+  for (const [name, args] of [
+    ['list_classes', undefined],
+    ['list_topics', { courseId: '1' }],
+    ['create_topic', { courseId: '1', name: 'Waves' }],
+    ['update_post', { courseId: '1', kind: 'assignment', id: '2', dueDate: '2026-11-20', maxPoints: 20 }],
+    ['delete_post', { courseId: '1', kind: 'material', id: '2' }],
+  ]) {
     const result = await mcp.callTool({ name, arguments: args });
     assert.equal(result.isError, true);
     assert.doesNotMatch(result.content[0].text, /authInfo|Not signed in/);
@@ -150,4 +173,12 @@ test('local due times convert to UTC across daylight saving', () => {
     dueDate: { year: 2026, month: 6, day: 14 },
     dueTime: { hours: 23, minutes: 30 },
   });
+});
+
+test('updates send only the fields given, with a matching mask', () => {
+  assert.deepEqual(patchOf({ title: ['title', 'New'], max_points: ['maxPoints', undefined], topic_id: ['topicId', null] }), {
+    requestBody: { title: 'New', topicId: null },
+    updateMask: 'title,topic_id',
+  });
+  assert.throws(() => patchOf({ title: ['title', undefined] }), /Nothing to change/);
 });

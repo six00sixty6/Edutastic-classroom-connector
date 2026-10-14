@@ -7,7 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { config } from './config.js';
 import { googleCallbackPath } from './google.js';
 import { googleCallback, provider } from './oauth.js';
-import { createServer } from './tools.js';
+import { createServer } from './tools/index.js';
 
 const { baseUrl } = config();
 const mcpUrl = new URL('/mcp', baseUrl);

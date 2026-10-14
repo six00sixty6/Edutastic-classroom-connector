@@ -6,11 +6,13 @@ import { fingerprint } from './seal.js';
 export const GOOGLE_SCOPES = [
   'openid',
   'email',
-  'https://www.googleapis.com/auth/classroom.courses.readonly',
-  'https://www.googleapis.com/auth/classroom.topics.readonly',
+  'https://www.googleapis.com/auth/classroom.courses',
+  'https://www.googleapis.com/auth/classroom.topics',
   'https://www.googleapis.com/auth/classroom.coursework.students',
   'https://www.googleapis.com/auth/classroom.courseworkmaterials',
   'https://www.googleapis.com/auth/classroom.announcements',
+  'https://www.googleapis.com/auth/classroom.rosters',
+  'https://www.googleapis.com/auth/classroom.profile.emails',
   'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/drive.file',
 ];
@@ -49,6 +51,10 @@ export function googleErrorMessage(error) {
   const data = error?.response?.data;
   if (data?.error === 'invalid_grant') {
     return 'Google sign-in has expired. In Claude, open Settings → Connectors, disconnect Google Classroom and connect it again.';
+  }
+  const message = data?.error?.message ?? '';
+  if (/insufficient (authentication )?scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(message + JSON.stringify(data?.error?.details ?? ''))) {
+    return 'The connector needs a permission you have not given yet. In Claude, open Settings → Connectors, disconnect Google Classroom, connect it again and tick every box.';
   }
   return data?.error?.message ?? data?.error_description ?? error?.message ?? String(error);
 }
