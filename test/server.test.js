@@ -117,6 +117,7 @@ test('code exchange checks PKCE, then the token lists the tools', async () => {
     'find_drive_files',
     'list_classes',
     'list_classwork',
+    'list_drive_folder',
     'list_topics',
     'post_announcement',
     'upload_file',

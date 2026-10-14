@@ -49,6 +49,8 @@ const scheduleFor = z
   .optional()
   .describe('Post automatically at this local time, "YYYY-MM-DD HH:MM". Leave state as DRAFT when scheduling.');
 
+const escapeQuery = (text) => text.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 
 function tool(handler) {
@@ -188,7 +190,7 @@ export function createServer() {
     },
     tool(async ({ query, limit }, { drive }) => {
       const filters = ['trashed = false', "mimeType != 'application/vnd.google-apps.folder'"];
-      if (query.trim()) filters.push(`name contains '${query.trim().replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
+      if (query.trim()) filters.push(`name contains '${escapeQuery(query.trim())}'`);
       const { data } = await drive.files.list({
         q: filters.join(' and '),
         orderBy: 'modifiedTime desc',
@@ -199,6 +201,43 @@ export function createServer() {
         supportsAllDrives: true,
       });
       return data.files ?? [];
+    }),
+  );
+
+  server.registerTool(
+    'list_drive_folder',
+    {
+      title: 'List a Google Drive folder',
+      description:
+        "Lists the files in a folder of the teacher's work Google Drive, found by folder name (e.g. \"Year 10 Waves\"). If several folders share the name, each is listed.",
+      inputSchema: {
+        folderName: z.string().describe('The folder name, or part of it.'),
+        limit: z.number().int().min(1).max(100).default(50),
+      },
+      annotations: readOnly,
+    },
+    tool(async ({ folderName, limit }, { drive }) => {
+      const listOptions = { corpora: 'allDrives', includeItemsFromAllDrives: true, supportsAllDrives: true };
+      const { data } = await drive.files.list({
+        q: `mimeType = 'application/vnd.google-apps.folder' and trashed = false and name contains '${escapeQuery(folderName)}'`,
+        orderBy: 'modifiedTime desc',
+        pageSize: 5,
+        fields: 'files(id, name, webViewLink)',
+        ...listOptions,
+      });
+      if (!data.files?.length) throw new Error(`No Drive folder called "${folderName}". Check the name in drive.google.com.`);
+      return Promise.all(
+        data.files.map(async (folder) => {
+          const { data: contents } = await drive.files.list({
+            q: `'${folder.id}' in parents and trashed = false`,
+            orderBy: 'folder, name',
+            pageSize: limit,
+            fields: `files(${DRIVE_FIELDS})`,
+            ...listOptions,
+          });
+          return { folder: folder.name, folderId: folder.id, link: folder.webViewLink, files: contents.files ?? [] };
+        }),
+      );
     }),
   );
 
