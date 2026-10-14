@@ -52,7 +52,10 @@ const scheduleFor = z
 const ok = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] });
 
 function tool(handler) {
-  return async (args, extra) => {
+  // The SDK calls tools that take no input with (extra) alone, and others with (args, extra).
+  return async (...params) => {
+    const extra = params.at(-1);
+    const args = params.length > 1 ? params[0] : {};
     try {
       return ok(await handler(args, googleApis(extra.authInfo)));
     } catch (error) {

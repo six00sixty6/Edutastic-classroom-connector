@@ -121,6 +121,13 @@ test('code exchange checks PKCE, then the token lists the tools', async () => {
     'post_announcement',
     'upload_file',
   ]);
+
+  // The fake Google token gets as far as Google, so the sign-in reached the tool.
+  for (const [name, args] of [['list_classes', undefined], ['list_topics', { courseId: '1' }]]) {
+    const result = await mcp.callTool({ name, arguments: args });
+    assert.equal(result.isError, true);
+    assert.doesNotMatch(result.content[0].text, /authInfo|Not signed in/);
+  }
   await mcp.close();
 });
 
