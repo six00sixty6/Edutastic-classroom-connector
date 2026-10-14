@@ -10,10 +10,10 @@ What Claude can do with it:
 | Tool | Does |
 | --- | --- |
 | `list_classes`, `list_topics`, `list_classwork` | See your classes, their topics and recent assignments |
-| `find_drive_files` | Find a file in your work Drive by name |
-| `list_drive_folder` | See everything in a Drive folder, by folder name |
-| `upload_file` | Put a file made in the chat (.docx, .pptx, .pdf…) into your work Drive |
-| `create_google_doc` | Write a worksheet or instructions straight into a Google Doc |
+| `find_school_drive_files` | Find a file in your work Drive by name |
+| `list_school_drive_folder` | See everything in a Drive folder, by folder name |
+| `upload_to_school_drive` | Put a file made in the chat (.docx, .pptx, .pdf…) into your work Drive |
+| `create_school_google_doc` | Write a worksheet or instructions straight into a Google Doc |
 | `post_announcement` | Post to a class Stream, with attachments |
 | `create_assignment` | Set an assignment: files (view or a copy each), due date, points, topic |
 | `create_material` | Share resources in Classwork with nothing to hand in |

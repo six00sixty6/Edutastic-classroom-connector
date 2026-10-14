@@ -112,15 +112,15 @@ test('code exchange checks PKCE, then the token lists the tools', async () => {
   const { tools } = await mcp.listTools();
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'create_assignment',
-    'create_google_doc',
     'create_material',
-    'find_drive_files',
+    'create_school_google_doc',
+    'find_school_drive_files',
     'list_classes',
     'list_classwork',
-    'list_drive_folder',
+    'list_school_drive_folder',
     'list_topics',
     'post_announcement',
-    'upload_file',
+    'upload_to_school_drive',
   ]);
 
   // The fake Google token gets as far as Google, so the sign-in reached the tool.

@@ -34,7 +34,7 @@ const courseId = z.string().describe('The class id from list_classes.');
 const driveFileIds = z
   .array(z.string())
   .default([])
-  .describe('Google Drive file ids to attach, from find_drive_files, upload_file or create_google_doc.');
+  .describe('Google Drive file ids to attach, from find_school_drive_files, upload_to_school_drive or create_school_google_doc.');
 const links = z.array(z.string().url()).default([]).describe('Web links to attach.');
 const topicId = z.string().optional().describe('Topic id from list_topics, to file it under a topic.');
 const state = z
@@ -99,7 +99,13 @@ async function uploadToDrive(drive, { name, mimeType, convertTo, body, folderId 
 }
 
 export function createServer() {
-  const server = new McpServer({ name: 'google-classroom', version: '1.0.0' });
+  const server = new McpServer(
+    { name: 'google-classroom', version: '1.0.0' },
+    {
+      instructions:
+        "This connector is signed in to the teacher's school Google account. For any file to post to Google Classroom, use this connector's school Drive tools, not another Google Drive connector, which may be a personal account whose files Classroom can't attach.",
+    },
+  );
   const readOnly = { readOnlyHint: true, openWorldHint: true };
   const writes = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
@@ -177,11 +183,11 @@ export function createServer() {
   );
 
   server.registerTool(
-    'find_drive_files',
+    'find_school_drive_files',
     {
-      title: 'Find files in Google Drive',
+      title: 'Find files in school Google Drive',
       description:
-        "Searches the teacher's work Google Drive by file name, newest first. Leave the query empty to see recently changed files.",
+        "Searches the teacher's school (work) Google Drive, the one linked to Classroom, by file name, newest first. Leave the query empty to see recently changed files.",
       inputSchema: {
         query: z.string().default('').describe('Part of the file name.'),
         limit: z.number().int().min(1).max(50).default(15),
@@ -205,11 +211,11 @@ export function createServer() {
   );
 
   server.registerTool(
-    'list_drive_folder',
+    'list_school_drive_folder',
     {
-      title: 'List a Google Drive folder',
+      title: 'List a school Google Drive folder',
       description:
-        "Lists the files in a folder of the teacher's work Google Drive, found by folder name (e.g. \"Year 10 Waves\"). If several folders share the name, each is listed.",
+        "Lists the files in a folder of the teacher's school (work) Google Drive, the one linked to Classroom, found by folder name (e.g. \"Year 10 Waves\"). If several folders share the name, each is listed.",
       inputSchema: {
         folderName: z.string().describe('The folder name, or part of it.'),
         limit: z.number().int().min(1).max(100).default(50),
@@ -242,11 +248,11 @@ export function createServer() {
   );
 
   server.registerTool(
-    'upload_file',
+    'upload_to_school_drive',
     {
-      title: 'Upload a file to Google Drive',
+      title: 'Upload a file to school Google Drive',
       description:
-        'Uploads a file (for example a .docx, .pptx or .pdf made in this chat) to the teacher\'s work Google Drive, ready to attach. Pass the file as base64. Up to about 3 MB.',
+        'Uploads a file (for example a .docx, .pptx or .pdf made in this chat) to the teacher\'s school (work) Google Drive, ready to attach. Pass the file as base64. Up to about 3 MB.',
       inputSchema: {
         fileName: z.string().describe('File name with extension, e.g. "Waves worksheet.docx".'),
         contentBase64: z.string().describe('The file contents, base64-encoded.'),
@@ -274,9 +280,9 @@ export function createServer() {
   );
 
   server.registerTool(
-    'create_google_doc',
+    'create_school_google_doc',
     {
-      title: 'Create a Google Doc',
+      title: 'Create a Google Doc in school Drive',
       description:
         "Creates a Google Doc in the teacher's work Drive from HTML (headings, paragraphs, lists, tables, bold). Good for worksheets and instructions written in this chat.",
       inputSchema: {
