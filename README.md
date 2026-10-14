@@ -1,0 +1,90 @@
+# Google Classroom connector for Claude
+
+Lets Claude, at claude.ai in any browser, post to your **work** Google Classroom
+and attach files from your **work** Google Drive. Nothing is installed on the
+work computer: the connector runs on Vercel and is added to your Claude account
+once.
+
+What Claude can do with it:
+
+| Tool | Does |
+| --- | --- |
+| `list_classes`, `list_topics`, `list_classwork` | See your classes, their topics and recent assignments |
+| `find_drive_files` | Find a file in your work Drive by name |
+| `upload_file` | Put a file made in the chat (.docx, .pptx, .pdf…) into your work Drive |
+| `create_google_doc` | Write a worksheet or instructions straight into a Google Doc |
+| `post_announcement` | Post to a class Stream, with attachments |
+| `create_assignment` | Set an assignment: files (view or a copy each), due date, points, topic |
+| `create_material` | Share resources in Classwork with nothing to hand in |
+
+Posts are saved as **drafts** unless you tell Claude to publish now, so you can
+check them in Classroom first. You can schedule them too.
+
+## Getting files from the work computer
+
+The connector can't see the work Mac's desktop, since nothing runs there.
+Either:
+
+- drag the files into **drive.google.com** (work account), then ask Claude to
+  find them by name; or
+- attach the file to your Claude chat and ask Claude to upload it (up to about
+  3 MB).
+
+## One-time setup
+
+### 1. Google Cloud (with your personal Google account)
+
+At <https://console.cloud.google.com>:
+
+1. Create a project, e.g. **Classroom Connector**.
+2. **APIs & Services → Library**: enable **Google Classroom API** and
+   **Google Drive API**.
+3. **Google Auth Platform → Branding**: app name, your email. **Audience**:
+   *External*, then under **Test users** add your **work** email.
+4. **Clients → Create client → Web application**. Under **Authorised redirect
+   URIs** add `https://<your-vercel-domain>/oauth/google/callback` (you get the
+   domain in step 2; come back and add it). Copy the **Client ID** and
+   **Client secret**.
+
+### 2. Vercel
+
+Deploy this folder as a new Vercel project. In **Settings → Environment
+Variables** set:
+
+| Name | Value |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | from step 1 |
+| `GOOGLE_CLIENT_SECRET` | from step 1 |
+| `TOKEN_SECRET` | a long random string: `openssl rand -base64 48` |
+| `ALLOWED_EMAILS` | your work email (only these accounts can use it) |
+| `TIMEZONE` | your school's time zone, e.g. `Europe/London` |
+| `BASE_URL` | optional; defaults to the production domain |
+
+Redeploy after setting them.
+
+### 3. Claude
+
+claude.ai → **Settings → Connectors → Add custom connector**. Name it
+*Google Classroom* and use the URL `https://<your-vercel-domain>/mcp`. Click
+**Connect** and sign in with your **work** Google account, ticking every box.
+
+## Good to know
+
+- While the Google app is in *Testing*, Google ends the sign-in after 7 days.
+  Reconnect in Claude's Connectors settings when Claude says sign-in has
+  expired.
+- Google will warn that the app is unverified. That's expected for your own
+  app: choose *Continue*.
+- Classroom only lets an app change posts that the app created. Anything you
+  make by hand stays yours, and you can still edit the connector's posts by
+  hand in Classroom.
+- Changing `TOKEN_SECRET` signs everyone out.
+
+## Development
+
+```bash
+npm install
+npm test
+cp .env.example .env   # fill in, with BASE_URL=http://localhost:3000
+npm run dev
+```

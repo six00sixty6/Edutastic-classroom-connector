@@ -1,0 +1,24 @@
+{
+  "name": "classroom-connector",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node --env-file=.env dev.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "type": "module",
+  "dependencies": {
+    "@googleapis/classroom": "19.0.1",
+    "@googleapis/drive": "26.0.2",
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "express": "5.2.1",
+    "jose": "6.2.12",
+    "zod": "4.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
