@@ -127,7 +127,7 @@ const homeworkInput = z
 
 // Best effort against a double click: it usually reaches the same warm instance.
 const recent = new Map();
-function once(key, create) {
+export function once(key, create) {
   const now = Date.now();
   for (const [oldKey, entry] of recent) if (entry.at < now - REPLAY_MS) recent.delete(oldKey);
   if (!key) return create();
@@ -161,7 +161,24 @@ export async function createDraft(classroom, input) {
       topicId,
     },
   });
-  return { id: data.id, state: data.state, link: data.alternateLink, title: data.title };
+  return { id: data.id, state: data.state, title: data.title, link: await draftLink(classroom, input.courseId, data) };
+}
+
+const httpsUrl = (url) => (typeof url === 'string' && url.startsWith('https://') ? url : undefined);
+
+// Google often leaves alternateLink off a new draft. The draft exists by now, so a
+// failed lookup falls through to the next link rather than failing the request.
+async function draftLink(classroom, courseId, work) {
+  const lookups = [
+    async () => work.alternateLink,
+    async () => (await classroom.courses.courseWork.get({ courseId, id: work.id })).data.alternateLink,
+    async () => (await classroom.courses.get({ id: courseId })).data.alternateLink,
+  ];
+  for (const lookup of lookups) {
+    const link = httpsUrl(await lookup().catch(() => undefined));
+    if (link) return link;
+  }
+  return 'https://classroom.google.com/';
 }
 
 plansRouter.post('/homework', linked, express.json({ limit: '256kb' }), async (req, res) => {

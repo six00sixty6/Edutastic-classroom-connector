@@ -320,7 +320,7 @@ test('homework becomes a draft assignment, filed under an existing or new topic'
     links: ['https://example.com/sheet'],
     topicName: 'data representation',
   });
-  assert.deepEqual(result, { id: 'w1', state: 'DRAFT', link: 'https://classroom.google.com/x', title: 'Homework: Binary' });
+  assert.deepEqual(result, { id: 'w1', state: 'DRAFT', title: 'Homework: Binary', link: 'https://classroom.google.com/x' });
   assert.deepEqual(calls, [
     [
       'work',
@@ -345,4 +345,38 @@ test('homework becomes a draft assignment, filed under an existing or new topic'
   assert.deepEqual(calls[0], ['topic', { courseId: 'c1', requestBody: { name: 'Algorithms' } }]);
   assert.equal(calls[1][1].requestBody.topicId, 't2');
   assert.equal(calls[1][1].requestBody.dueDate, undefined);
+});
+
+test('a draft without a link gets the coursework link, else the class link', async () => {
+  const { createDraft } = await import('../src/plans.js');
+  const fake = ({ workLink, courseLink, getFails }) => ({
+    courses: {
+      get: async () => ({ data: { alternateLink: courseLink } }),
+      courseWork: {
+        create: async () => ({ data: { id: 'w1', state: 'DRAFT', title: 'H' } }),
+        get: async () => {
+          if (getFails) throw new Error('not yet');
+          return { data: { alternateLink: workLink } };
+        },
+      },
+    },
+  });
+  const link = async (options) => (await createDraft(fake(options), { courseId: 'c1', title: 'H' })).link;
+  assert.equal(await link({ workLink: 'https://classroom.google.com/c/1/a/2/details' }), 'https://classroom.google.com/c/1/a/2/details');
+  assert.equal(await link({ getFails: true, courseLink: 'https://classroom.google.com/c/1' }), 'https://classroom.google.com/c/1');
+  assert.equal(await link({ workLink: 'http://insecure.example', courseLink: 'https://classroom.google.com/c/1' }), 'https://classroom.google.com/c/1');
+  assert.equal(await link({ getFails: true }), 'https://classroom.google.com/');
+});
+
+test('a repeated requestId replays the first full response', async () => {
+  const { once } = await import('../src/plans.js');
+  let created = 0;
+  const create = async () => ({ id: `w${++created}`, state: 'DRAFT', title: 'H', link: 'https://classroom.google.com/x' });
+  const [first, second] = await Promise.all([once('link:req-1', create), once('link:req-1', create)]);
+  const later = await once('link:req-1', create);
+  assert.equal(created, 1);
+  assert.deepEqual(second, first);
+  assert.deepEqual(later, { id: 'w1', state: 'DRAFT', title: 'H', link: 'https://classroom.google.com/x' });
+  await once('link:req-2', create);
+  assert.equal(created, 2);
 });
