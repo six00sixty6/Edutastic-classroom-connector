@@ -28,6 +28,16 @@ export function googleOAuth() {
   });
 }
 
+// Google's consent screen; it sends the teacher back to googleCallbackPath with this state.
+export function googleSignInUrl(state) {
+  return googleOAuth().generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent select_account',
+    scope: GOOGLE_SCOPES,
+    state,
+  });
+}
+
 // A warm function instance reuses the client, and with it Google's access token.
 const clients = new Map();
 

@@ -65,6 +65,7 @@ Variables** set:
 | `ALLOWED_EMAILS` | your work email (only these accounts can use it) |
 | `TIMEZONE` | your school's time zone, e.g. `Europe/London` |
 | `BASE_URL` | optional; defaults to the production domain |
+| `PLANS_ORIGINS` | optional; sites allowed to send homework (default `https://plan.edutastic.org`, comma-separate more, e.g. `http://localhost:5173` for Plans development) |
 
 Redeploy after setting them.
 
@@ -73,6 +74,31 @@ Redeploy after setting them.
 claude.ai → **Settings → Connectors → Add custom connector**. Name it
 *Google Classroom* and use the URL `https://<your-vercel-domain>/mcp`. Click
 **Connect** and sign in with your **work** Google account, ticking every box.
+
+## Sending homework from Edutastic Plans
+
+Plans can send a lesson's homework here, and it is saved as a **draft
+assignment** in the matching Classroom class, to check and post from Classroom.
+
+1. In Plans → **Settings → Google Classroom**, enter
+   `https://<your-vercel-domain>` and click **Link Google Classroom**. Sign in
+   with your **work** Google account, ticking every box.
+2. Match each teaching group to its Classroom class.
+3. On a lesson with homework, click **Send homework to Classroom**.
+
+Plans keeps the link key inside its encrypted workspace. Like the connector's
+other tokens, it needs no database; changing `TOKEN_SECRET` unlinks Plans too.
+
+The connector answers Plans at:
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /plans/link?return_to=…&state=…` | Google sign-in, then back to Plans with `#link_key=…&state=…&email=…` |
+| `GET /plans/classes` | Your active classes, to match to teaching groups |
+| `POST /plans/homework` | Saves a draft assignment: `courseId`, `title`, optional `instructions`, `dueDate`, `dueTime`, `links`, `topicName`, `requestId` |
+
+The last two take `Authorization: Bearer <link key>`. Errors are
+`{ "error", "message" }`, where `401 relink` means link again from Settings.
 
 ## Good to know
 

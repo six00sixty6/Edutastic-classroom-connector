@@ -16,7 +16,7 @@ Object.assign(process.env, {
 });
 
 const { default: app } = await import('../src/index.js');
-const { seal, fingerprint } = await import('../src/seal.js');
+const { seal, unseal, fingerprint } = await import('../src/seal.js');
 const { classroomDue, localToUtc } = await import('../src/time.js');
 const { patchOf } = await import('../src/tools/shared.js');
 
@@ -181,4 +181,168 @@ test('updates send only the fields given, with a matching mask', () => {
     updateMask: 'title,topic_id',
   });
   assert.throws(() => patchOf({ title: ['title', undefined] }), /Nothing to change/);
+});
+
+const PLANS = 'https://plan.edutastic.org';
+const plansKey = (email = 'teacher@school.example') => seal('plans-link', { email, grt: 'fake-google-refresh-token' });
+const plansFetch = async (path, { key, ...init } = {}) =>
+  fetch(`${BASE}/plans${path}`, {
+    ...init,
+    headers: { origin: PLANS, 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }), ...init.headers },
+  });
+
+test('plans linking only returns to Plans, and hands the sign-in to Google', async () => {
+  const link = (returnTo, state = 'a'.repeat(22)) =>
+    fetch(`${BASE}/plans/link?${new URLSearchParams({ return_to: returnTo, state })}`, { redirect: 'manual' });
+  assert.equal((await link('https://evil.example/settings')).status, 400);
+  assert.equal((await link(`${PLANS}/settings`, 'short')).status, 400);
+
+  const res = await link(`${PLANS}/settings/classroom-linked`);
+  assert.equal(res.status, 302);
+  const google = new URL(res.headers.get('location'));
+  assert.equal(google.host, 'accounts.google.com');
+  assert.equal(google.searchParams.get('redirect_uri'), `${BASE}/oauth/google/callback`);
+
+  // Turning Google down sends Plans an error in the fragment, with its state.
+  const back = await fetch(`${BASE}/oauth/google/callback?${new URLSearchParams({ state: google.searchParams.get('state'), error: 'access_denied' })}`, {
+    redirect: 'manual',
+  });
+  const plans = new URL(back.headers.get('location'));
+  assert.equal(plans.origin + plans.pathname, `${PLANS}/settings/classroom-linked`);
+  assert.equal(plans.search, '');
+  const fragment = new URLSearchParams(plans.hash.slice(1));
+  assert.equal(fragment.get('error'), 'access_denied');
+  assert.equal(fragment.get('state'), 'a'.repeat(22));
+});
+
+test('plans endpoints allow the Plans origin only', async () => {
+  const preflight = (origin) =>
+    fetch(`${BASE}/plans/homework`, {
+      method: 'OPTIONS',
+      headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type' },
+    });
+  const ok = await preflight(PLANS);
+  assert.equal(ok.status, 204);
+  assert.equal(ok.headers.get('access-control-allow-origin'), PLANS);
+  assert.match(ok.headers.get('access-control-allow-headers'), /authorization/);
+  assert.equal((await preflight('https://evil.example')).headers.get('access-control-allow-origin'), null);
+});
+
+test('plans endpoints need a link key for an allowed account', async () => {
+  const claudeToken = await seal('access', { cid: 'x', email: 'teacher@school.example', grt: 'y' }, 60);
+  for (const key of [undefined, 'nonsense', claudeToken]) {
+    const res = await plansFetch('/classes', { key });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error, 'relink');
+  }
+  const res = await plansFetch('/classes', { key: await plansKey('someone@else.example') });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, 'forbidden');
+});
+
+test('homework is checked before anything reaches Google', async () => {
+  const key = await plansKey();
+  const send = async (body) => {
+    const res = await plansFetch('/homework', { key, method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+    return [res.status, await res.json()];
+  };
+  const valid = { courseId: '1', title: 'Homework: Binary addition' };
+  for (const [body, field] of [
+    ['{not json', 'body'],
+    [{ title: 'x' }, 'courseId'],
+    [{ ...valid, title: ' ' }, 'title'],
+    [{ ...valid, dueDate: '2026-02-30' }, 'dueDate'],
+    [{ ...valid, dueTime: '08:30' }, 'dueTime'],
+    [{ ...valid, dueDate: '2026-10-23', dueTime: '25:00' }, 'dueTime'],
+    [{ ...valid, links: ['http://example.com'] }, 'links'],
+  ]) {
+    const [status, json] = await send(body);
+    assert.equal(status, 400, JSON.stringify(body));
+    assert.equal(json.error, 'invalid_request');
+    if (field !== 'body') assert.match(json.message, new RegExp(`^${field}`));
+  }
+});
+
+test('a lapsed Google sign-in asks Plans to relink', async () => {
+  // The fake refresh token reaches Google, which refuses it.
+  const key = await plansKey();
+  const classes = await plansFetch('/classes', { key });
+  assert.equal(classes.status, 401);
+  assert.equal((await classes.json()).error, 'relink');
+  const homework = await plansFetch('/homework', {
+    key,
+    method: 'POST',
+    body: JSON.stringify({ courseId: '1', title: 'Homework', instructions: '', dueDate: '2026-10-23', dueTime: '08:30', topicName: null }),
+  });
+  assert.equal(homework.status, 401);
+});
+
+test('a successful link hands Plans a key that opens the plans endpoints', async () => {
+  const { plansLinked } = await import('../src/plans.js');
+  let location;
+  const pending = { kind: 'plans-pending', returnTo: `${PLANS}/settings/classroom-linked`, state: 's'.repeat(22) };
+  await plansLinked({ redirect: (url) => (location = url) }, pending, { email: 'teacher@school.example', grt: 'g' });
+  const url = new URL(location);
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  assert.equal(url.search, '');
+  assert.equal(fragment.get('email'), 'teacher@school.example');
+  assert.equal(fragment.get('state'), 's'.repeat(22));
+  assert.notEqual((await plansFetch('/classes', { key: fragment.get('link_key') })).status, 403);
+  assert.deepEqual(await unseal('plans-link', fragment.get('link_key')).then(({ email, grt }) => ({ email, grt })), {
+    email: 'teacher@school.example',
+    grt: 'g',
+  });
+});
+
+test('homework becomes a draft assignment, filed under an existing or new topic', async () => {
+  const { createDraft } = await import('../src/plans.js');
+  const calls = [];
+  const classroom = {
+    courses: {
+      topics: {
+        list: async () => ({ data: { topic: [{ topicId: 't1', name: 'Data Representation ' }] } }),
+        create: async (request) => (calls.push(['topic', request]), { data: { topicId: 't2' } }),
+      },
+      courseWork: {
+        create: async (request) => (
+          calls.push(['work', request]),
+          { data: { id: 'w1', state: 'DRAFT', alternateLink: 'https://classroom.google.com/x', title: request.requestBody.title } }
+        ),
+      },
+    },
+  };
+  const result = await createDraft(classroom, {
+    courseId: 'c1',
+    title: 'Homework: Binary',
+    instructions: 'Do page 4',
+    dueDate: '2026-10-23',
+    dueTime: '08:30',
+    links: ['https://example.com/sheet'],
+    topicName: 'data representation',
+  });
+  assert.deepEqual(result, { id: 'w1', state: 'DRAFT', link: 'https://classroom.google.com/x', title: 'Homework: Binary' });
+  assert.deepEqual(calls, [
+    [
+      'work',
+      {
+        courseId: 'c1',
+        requestBody: {
+          title: 'Homework: Binary',
+          description: 'Do page 4',
+          workType: 'ASSIGNMENT',
+          state: 'DRAFT',
+          materials: [{ link: { url: 'https://example.com/sheet' } }],
+          dueDate: { year: 2026, month: 10, day: 23 },
+          dueTime: { hours: 7, minutes: 30 },
+          topicId: 't1',
+        },
+      },
+    ],
+  ]);
+
+  calls.length = 0;
+  await createDraft(classroom, { courseId: 'c1', title: 'Homework', topicName: 'Algorithms' });
+  assert.deepEqual(calls[0], ['topic', { courseId: 'c1', requestBody: { name: 'Algorithms' } }]);
+  assert.equal(calls[1][1].requestBody.topicId, 't2');
+  assert.equal(calls[1][1].requestBody.dueDate, undefined);
 });

@@ -7,6 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { config } from './config.js';
 import { googleCallbackPath } from './google.js';
 import { googleCallback, provider } from './oauth.js';
+import { plansRouter } from './plans.js';
 import { createServer } from './tools/index.js';
 
 const { baseUrl } = config();
@@ -26,6 +27,7 @@ app.use(
 );
 
 app.get(googleCallbackPath, googleCallback);
+app.use('/plans', plansRouter);
 
 app.get('/', (_req, res) => {
   res.type('text').send(`Google Classroom connector for Claude.\nConnector URL: ${mcpUrl.href}\n`);

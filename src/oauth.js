@@ -2,7 +2,8 @@
 // hands the sign-in to Google and only lets the work accounts in ALLOWED_EMAILS through.
 import { InvalidGrantError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { config } from './config.js';
-import { GOOGLE_SCOPES, googleOAuth } from './google.js';
+import { GOOGLE_SCOPES, googleOAuth, googleSignInUrl } from './google.js';
+import { plansLinked, redirectToPlans } from './plans.js';
 import { fingerprint, seal, unseal } from './seal.js';
 
 const PENDING_TTL = 10 * 60;
@@ -55,14 +56,7 @@ export const provider = {
       },
       PENDING_TTL,
     );
-    res.redirect(
-      googleOAuth().generateAuthUrl({
-        access_type: 'offline',
-        prompt: 'consent select_account',
-        scope: GOOGLE_SCOPES,
-        state,
-      }),
-    );
+    res.redirect(googleSignInUrl(state));
   },
 
   async challengeForAuthorizationCode(client, code) {
@@ -98,20 +92,23 @@ export const provider = {
   },
 };
 
-function redirectBack(res, pending, params) {
+function redirectToClaude(res, pending, params) {
   const url = new URL(pending.redirectUri);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
   if (pending.state) url.searchParams.set('state', pending.state);
   res.redirect(url.href);
 }
 
-// Google sends the teacher back here after they approve access.
+// Google sends the teacher back here after they approve access, either while
+// connecting Claude or while linking Edutastic Plans (see plans.js).
 export async function googleCallback(req, res) {
-  const pending = await unseal('pending', req.query.state);
+  const pending = (await unseal('pending', req.query.state)) ?? (await unseal('plans-pending', req.query.state));
   if (!pending) {
-    res.status(400).type('text').send('This sign-in link has expired. Start connecting again from Claude.');
+    res.status(400).type('text').send('This sign-in link has expired. Start connecting again.');
     return;
   }
+  const redirectBack = (res, pending, params) =>
+    (pending.kind === 'plans-pending' ? redirectToPlans : redirectToClaude)(res, pending, params);
   if (req.query.error || typeof req.query.code !== 'string') {
     redirectBack(res, pending, { error: 'access_denied', error_description: String(req.query.error ?? 'No code') });
     return;
@@ -144,6 +141,10 @@ export async function googleCallback(req, res) {
       return;
     }
 
+    if (pending.kind === 'plans-pending') {
+      await plansLinked(res, pending, { email: email.toLowerCase(), grt: tokens.refresh_token });
+      return;
+    }
     const code = await seal(
       'code',
       {

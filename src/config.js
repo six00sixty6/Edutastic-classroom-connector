@@ -32,6 +32,12 @@ export function config() {
       .split(',')
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean),
+    // Sites allowed to link to the connector and call /plans/* from the browser.
+    plansOrigins: (process.env.PLANS_ORIGINS ?? 'https://plan.edutastic.org')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+      .map((origin) => new URL(origin).origin),
   };
   return cached;
 }
